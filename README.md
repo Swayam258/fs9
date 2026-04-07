@@ -2,22 +2,27 @@
 
 ## 📋 Overview
 
-This project demonstrates containerization of a complete full-stack application using Docker and Docker Compose. It consists of three services:
+This project containerizes a full-stack student management application with:
+- Spring Boot backend
+- React frontend
+- MySQL database
 
-| Service      | Technology         | Container Port | Host Port |
-|--------------|--------------------|----------------|-----------|
-| **Frontend** | React + Nginx      | 80             | 3000      |
-| **Backend**  | Spring Boot (Java) | 8080           | 8080      |
-| **Database** | MySQL 8.0          | 3306           | 3306      |
+The application is orchestrated with Docker Compose so the frontend, backend, and database run together on a shared Docker network.
+
+## ✅ Requirement Check
+The repository already satisfies the experiment requirements:
+- **(a)** `backend/Dockerfile` builds the Spring Boot JAR and runs it inside a runtime container
+- **(b)** `frontend/Dockerfile` builds the React app and serves the production bundle with Nginx
+- **(c)** `docker-compose.yml` runs frontend, backend, and database containers together with proper networking and environment variables
 
 ## 🏗️ Project Structure
 
 ```
-exp10/
+exp-9/
 ├── backend/
-│   ├── Dockerfile                    # Multi-stage: Maven build → JRE runtime
+│   ├── Dockerfile
 │   ├── .dockerignore
-│   ├── pom.xml                       # Maven dependencies
+│   ├── pom.xml
 │   └── src/main/
 │       ├── java/com/example/backend/
 │       │   ├── BackendApplication.java
@@ -28,19 +33,19 @@ exp10/
 │       └── resources/
 │           └── application.properties
 ├── frontend/
-│   ├── Dockerfile                    # Multi-stage: Node build → Nginx serve
+│   ├── Dockerfile
 │   ├── .dockerignore
-│   ├── nginx.conf                    # Nginx config with API proxy
+│   ├── nginx.conf
 │   ├── package.json
 │   ├── public/index.html
 │   └── src/
-│       ├── index.js
-│       ├── index.css
 │       ├── App.js
+│       ├── index.css
+│       ├── index.js
 │       └── components/
 │           ├── StudentForm.js
 │           └── StudentList.js
-├── docker-compose.yml                # Orchestrates all 3 services
+├── docker-compose.yml
 └── README.md
 ```
 
@@ -48,35 +53,25 @@ exp10/
 
 ### Prerequisites
 - Docker Desktop installed and running
-- Docker Compose (included with Docker Desktop)
+- Docker Compose available (bundled with Docker Desktop)
 
-### Step 1: Build and Start All Services
+### Start All Services
 
 ```bash
 docker-compose up --build
 ```
 
-This will:
-1. Pull the MySQL 8.0 image
-2. Build the Spring Boot backend JAR (multi-stage Docker build)
-3. Build the React production bundle and serve via Nginx
-4. Create a shared network (`app-network`) for inter-container communication
-5. Start all three containers
+### Verify in Browser
+- Frontend UI: `http://localhost:3000`
+- Backend API: `http://localhost:8080/api/students`
 
-### Step 2: Access the Application
-
-| URL                              | Description       |
-|----------------------------------|--------------------|
-| http://localhost:3000             | React Frontend UI  |
-| http://localhost:8080/api/students | Backend REST API  |
-
-### Step 3: Stop All Services
+### Stop Services
 
 ```bash
 docker-compose down
 ```
 
-To also remove the database volume (deletes all data):
+Remove database data as well:
 
 ```bash
 docker-compose down -v
@@ -84,63 +79,46 @@ docker-compose down -v
 
 ## 🐳 Dockerfiles Explained
 
-### Backend Dockerfile (Multi-Stage)
+### Backend Dockerfile
+- Uses `maven:3.9-eclipse-temurin-17` to build the Spring Boot JAR
+- Uses `eclipse-temurin:17-jre` to run the JAR
+- Exposes port `8080`
 
-```
-Stage 1 (maven:3.9-eclipse-temurin-17):
-  → Copies pom.xml, downloads dependencies
-  → Copies source, builds JAR with `mvn clean package`
-
-Stage 2 (eclipse-temurin:17-jre):
-  → Copies only the JAR from Stage 1
-  → Runs with `java -jar app.jar`
-  → Exposes port 8080
-```
-
-### Frontend Dockerfile (Multi-Stage)
-
-```
-Stage 1 (node:18-alpine):
-  → Installs npm dependencies
-  → Builds production React bundle with `npm run build`
-
-Stage 2 (nginx:alpine):
-  → Copies custom nginx.conf (with /api proxy to backend)
-  → Copies production build to Nginx html directory
-  → Exposes port 80
-```
+### Frontend Dockerfile
+- Uses `node:18-alpine` to install dependencies and build the React app
+- Uses `nginx:alpine` to serve the production bundle
+- Serves app on port `80` inside the container, mapped to host port `3000`
 
 ## 🔧 Docker Compose Configuration
 
 ### Services
-- **db**: MySQL 8.0 with health checks, persistent volume for data
-- **backend**: Spring Boot app, waits for DB health check before starting
-- **frontend**: React/Nginx, depends on backend being up
+- `db`: MySQL 8.0 with persistent storage and health check
+- `backend`: Spring Boot application connected to the database
+- `frontend`: React app served by Nginx with API proxy to backend
 
 ### Networking
-All three services share the `app-network` bridge network. The frontend's Nginx proxies `/api/*` requests to `http://backend:8080`, using Docker's internal DNS to resolve the `backend` hostname.
+All services use the `app-network` bridge network. The frontend proxies API requests to `backend:8080`.
 
 ### Environment Variables
+| Variable | Service | Value |
+|---|---|---|
+| `MYSQL_ROOT_PASSWORD` | db | `rootpassword` |
+| `MYSQL_DATABASE` | db | `studentdb` |
+| `MYSQL_USER` | db | `studentuser` |
+| `MYSQL_PASSWORD` | db | `studentpass` |
+| `DB_HOST` | backend | `db` |
+| `DB_PORT` | backend | `3306` |
+| `DB_NAME` | backend | `studentdb` |
+| `DB_USER` | backend | `studentuser` |
+| `DB_PASS` | backend | `studentpass` |
 
-| Variable              | Service  | Default Value  |
-|-----------------------|----------|----------------|
-| `MYSQL_ROOT_PASSWORD` | db       | rootpassword   |
-| `MYSQL_DATABASE`      | db       | studentdb      |
-| `MYSQL_USER`          | db       | studentuser    |
-| `MYSQL_PASSWORD`      | db       | studentpass    |
-| `DB_HOST`             | backend  | db             |
-| `DB_PORT`             | backend  | 3306           |
-| `DB_NAME`             | backend  | studentdb      |
-| `DB_USER`             | backend  | studentuser    |
-| `DB_PASS`             | backend  | studentpass    |
-
-## 🧪 Verification
-
-1. **Frontend**: Open http://localhost:3000 → You should see the Student Management UI
-2. **Backend API**: Open http://localhost:8080/api/students → Returns JSON array
-3. **Add a Student**: Use the form to add a student and verify it appears in the list
-4. **Container Status**: Run `docker-compose ps` to check all containers are running
-5. **Logs**: Run `docker-compose logs -f` to view real-time logs
+## 🧪 Verification Steps
+1. Run `docker-compose up --build`
+2. Open `http://localhost:3000`
+3. Confirm the React UI loads and can display student data
+4. Open `http://localhost:8080/api/students` to verify backend responses
+5. Use the form to add a student and confirm it persists
+6. Run `docker-compose ps` to confirm all services are running
 
 ## 📌 Useful Docker Commands
 
@@ -148,22 +126,13 @@ All three services share the `app-network` bridge network. The frontend's Nginx 
 # View running containers
 docker-compose ps
 
-# View logs for a specific service
-docker-compose logs backend
+# Follow logs
+docker-compose logs -f
 
-# Rebuild a specific service
+# Rebuild only backend
 docker-compose up --build backend
 
-# Execute command inside a container
-docker exec -it student-backend bash
-
-# Connect to MySQL
-docker exec -it student-db mysql -u studentuser -pstudentpass studentdb
-
-# Run containers separately (without Compose)
-docker build -t student-backend ./backend
-docker run -p 8080:8080 student-backend
-
-docker build -t student-frontend ./frontend
-docker run -p 3000:80 student-frontend
+# Rebuild only frontend
+docker-compose up --build frontend
 ```
+
